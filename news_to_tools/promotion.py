@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 TITLE_FIELDS = ("title", "title_ocr", "headline", "name")
 URL_FIELDS = ("source_url", "url", "article_url", "link")
-TEXT_FIELDS = ("title", "summary", "notes", "theme", "lane")
+TEXT_FIELDS = ("title", "title_ocr", "headline", "name", "summary", "notes", "theme", "lane")
 
 
 @dataclass(frozen=True)
@@ -23,20 +24,53 @@ RULES: tuple[PromotionRule, ...] = (
     PromotionRule(
         product="modelbroker",
         route="existing_public_repo",
-        action="track cost, quota, failover, and routing pressure",
+        action=("track model capability, provider strategy, cost, quota, failover, and "
+                "routing pressure"),
         rationale=(
-            "Model-price, token, and provider-switching news belongs in routing/cost control."
+            "Frontier-lab and provider news should become routing intelligence: which provider is "
+            "technically strong, where capability is moving, when cost/quota changes matter, and "
+            "when a model should be benchmark-gated before auto-routing."
         ),
         keywords=(
+            "anthropic",
+            "claude",
+            "openai",
+            "openal",
+            "奥特曼",
+            "deepseek",
+            "glm",
+            "frontier",
+            "model",
+            "模型",
+            "大模型",
+            "ai",
+            "al",
+            "算法",
+            "理论",
+            "推理",
+            "数据",
+            "查数据",
+            "token",
+            "tokens",
+            "provider",
+            "供应商",
+            "strategy",
+            "策略",
+            "路线",
+            "野心",
+            "berkeley",
+            "伯克利",
             "token",
             "quota",
             "cost",
             "成本",
             "计费",
             "价格",
-            "claude",
-            "anthropic",
-            "deepseek",
+            "router",
+            "路由",
+            "failover",
+            "降级",
+            "反常识",
         ),
     ),
     PromotionRule(
@@ -83,11 +117,13 @@ RULES: tuple[PromotionRule, ...] = (
     PromotionRule(
         product="ai-lab-talent-radar",
         route="existing_private_repo",
-        action="track public talent, hiring, interview, and org-movement signals",
+        action="track explicit hiring, interview, offer, and career signals",
         rationale=(
-            "Hiring and lab/team movement should become job-search intelligence, not generic tasks."
+            "Only explicit job-search signals belong here. Technical articles about people or labs "
+            "should still route to the technical product they inform."
         ),
-        keywords=("hiring", "扩招", "talent", "人才", "面试", "linkedin", "团队", "部门"),
+        keywords=("hiring", "扩招", "招聘", "talent", "人才", "面试", "interview", "offer",
+                  "linkedin", "简历", "岗位"),
     ),
 )
 
@@ -188,6 +224,8 @@ def _match_rule(item: dict[str, Any]) -> PromotionRule | None:
     text = " ".join(str(item.get(field) or "") for field in TEXT_FIELDS).lower()
     theme = str(item.get("theme") or "").lower()
     lane = str(item.get("lane") or "").lower()
+    if any(word in text for word in ("physical_ai", "物理ai", "机器人", "自动驾驶")):
+        return next(rule for rule in RULES if rule.product == "claim-gate")
     if "claim" in theme or "claim" in lane:
         claim_rule = next(rule for rule in RULES if rule.product == "claim-gate")
         if any(word in text for word in ("cost", "成本", "token", "quota", "计费")):
@@ -196,9 +234,19 @@ def _match_rule(item: dict[str, Any]) -> PromotionRule | None:
             return next(rule for rule in RULES if rule.product == "agentguard")
         return claim_rule
     for rule in RULES:
-        if any(keyword.lower() in text for keyword in rule.keywords):
+        if any(_keyword_matches(text, keyword) for keyword in rule.keywords):
             return rule
     return None
+
+
+def _keyword_matches(text: str, keyword: str) -> bool:
+    needle = keyword.lower()
+    if not needle:
+        return False
+    # Short ASCII tokens such as "ai" must not match inside unrelated words like "agents".
+    if needle.isascii() and needle.replace("-", "").isalnum() and len(needle) <= 3:
+        return re.search(rf"(?<![a-z0-9]){re.escape(needle)}(?![a-z0-9])", text) is not None
+    return needle in text
 
 
 def _first_text(item: dict[str, Any], fields: tuple[str, ...]) -> str:

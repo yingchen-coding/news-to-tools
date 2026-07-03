@@ -169,6 +169,51 @@ def test_promotion_plan_routes_news_to_existing_products(tmp_path: Path):
     assert "Claude token cost" in promotion.render_markdown(plan)
 
 
+def test_promotion_plan_routes_frontier_lab_technical_signal_to_modelbroker(tmp_path: Path):
+    feed = tmp_path / "feed.json"
+    feed.write_text(
+        """
+        {
+          "items": [
+            {
+              "title": "伯克利系主任出走Anthropic：理论算法大牛背后的研究组织信号",
+              "theme": "talent/research-org signal"
+            }
+          ]
+        }
+        """,
+        encoding="utf-8",
+    )
+
+    plan = promotion.build_plan(feed)
+    routes = {route["product"]: route for route in plan["routes"]}
+
+    assert routes["modelbroker"]["count"] == 1
+    assert "ai-lab-talent-radar" not in routes
+
+
+def test_promotion_plan_routes_file_transfer_model_signals_to_modelbroker(tmp_path: Path):
+    feed = tmp_path / "feed.json"
+    feed.write_text(
+        """
+        {
+          "items": [
+            {"title_ocr": "一人一周烧掉20亿Token，得到了三个反常识"},
+            {"title_ocr": "奥特曼认输：全球第一，根本不在OpenAl！"},
+            {"title_ocr": "Claude，秘诀竟然不在更强模型让AI查数据，它答得头头是道"}
+          ]
+        }
+        """,
+        encoding="utf-8",
+    )
+
+    plan = promotion.build_plan(feed)
+    routes = {route["product"]: route for route in plan["routes"]}
+
+    assert routes["modelbroker"]["count"] == 3
+    assert plan["unmatched_count"] == 0
+
+
 def test_design_handoff_builds_component_tasks():
     packet = design_handoff.build_handoff(
         "Users can search camps by zipcode.\nUpload a PDF schedule and show a table."
