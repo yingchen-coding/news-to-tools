@@ -50,7 +50,6 @@ RULES: tuple[PromotionRule, ...] = (
             "推理",
             "数据",
             "查数据",
-            "token",
             "tokens",
             "provider",
             "供应商",
