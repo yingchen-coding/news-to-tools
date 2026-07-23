@@ -127,9 +127,13 @@ RULES: tuple[PromotionRule, ...] = (
 )
 
 
-def build_plan(path: Path, *, evidence_limit: int = 6) -> dict[str, Any]:
+MARKDOWN_EVIDENCE_LIMIT = 6
+
+
+def build_plan(path: Path, *, evidence_limit: int | None = None) -> dict[str, Any]:
     payload = json.loads(path.read_text(encoding="utf-8"))
-    items = _items_from_payload(payload)
+    input_items = _items_from_payload(payload)
+    items = _deduplicate_items(input_items)
     routes: dict[str, dict[str, Any]] = {}
     unmatched = []
 
@@ -156,16 +160,18 @@ def build_plan(path: Path, *, evidence_limit: int = 6) -> dict[str, Any]:
             },
         )
         bucket["count"] += 1
-        if len(bucket["evidence"]) < evidence_limit:
+        if evidence_limit is None or len(bucket["evidence"]) < evidence_limit:
             bucket["evidence"].append(evidence)
 
     ordered = sorted(routes.values(), key=lambda route: (-route["count"], route["product"]))
     return {
         "source_file": path.name,
-        "items": len(items),
+        "items": len(input_items),
+        "unique_items": len(items),
+        "duplicates_removed": len(input_items) - len(items),
         "routes": ordered,
         "unmatched_count": len(unmatched),
-        "unmatched_evidence": unmatched[:evidence_limit],
+        "unmatched_evidence": unmatched if evidence_limit is None else unmatched[:evidence_limit],
         "decision": (
             "Promote into existing products first; create a new repo only when no existing route "
             "owns the behavior."
@@ -179,6 +185,8 @@ def render_markdown(plan: dict[str, Any]) -> str:
         "",
         f"Source: `{plan['source_file']}`",
         f"Items: {plan['items']}",
+        f"Unique items: {plan.get('unique_items', plan['items'])}",
+        f"Duplicates removed: {plan.get('duplicates_removed', 0)}",
         "",
         str(plan["decision"]),
         "",
@@ -195,14 +203,20 @@ def render_markdown(plan: dict[str, Any]) -> str:
                 "- Evidence:",
             ]
         )
-        for item in route["evidence"]:
+        evidence = route["evidence"]
+        for item in evidence[:MARKDOWN_EVIDENCE_LIMIT]:
             url = f" ({item['source_url']})" if item.get("source_url") else ""
             lines.append(f"  - {item['title']}{url}")
+        if len(evidence) > MARKDOWN_EVIDENCE_LIMIT:
+            lines.append(f"  - ... {len(evidence) - MARKDOWN_EVIDENCE_LIMIT} more in JSON output")
         lines.append("")
     if plan["unmatched_count"]:
         lines.extend(["## Unmatched", "", f"Count: {plan['unmatched_count']}", ""])
-        for item in plan["unmatched_evidence"]:
+        unmatched = plan["unmatched_evidence"]
+        for item in unmatched[:MARKDOWN_EVIDENCE_LIMIT]:
             lines.append(f"- {item['title']}")
+        if len(unmatched) > MARKDOWN_EVIDENCE_LIMIT:
+            lines.append(f"- ... {len(unmatched) - MARKDOWN_EVIDENCE_LIMIT} more in JSON output")
         lines.append("")
     return "\n".join(lines)
 
@@ -217,6 +231,22 @@ def _items_from_payload(payload: Any) -> list[Any]:
         if isinstance(value, list):
             return value
     raise ValueError("promotion input must contain items, queue, cards, articles, or selected")
+
+
+def _deduplicate_items(items: list[Any]) -> list[Any]:
+    result: list[Any] = []
+    seen_urls: set[str] = set()
+    for item in items:
+        if not isinstance(item, dict):
+            result.append(item)
+            continue
+        source_url = str(item.get("source_url") or item.get("url") or "").strip()
+        if source_url:
+            if source_url in seen_urls:
+                continue
+            seen_urls.add(source_url)
+        result.append(item)
+    return result
 
 
 def _match_rule(item: dict[str, Any]) -> PromotionRule | None:

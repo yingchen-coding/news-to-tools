@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from news_to_tools import (
@@ -212,6 +213,35 @@ def test_promotion_plan_routes_file_transfer_model_signals_to_modelbroker(tmp_pa
 
     assert routes["modelbroker"]["count"] == 3
     assert plan["unmatched_count"] == 0
+
+
+def test_promotion_plan_deduplicates_urls_and_keeps_all_json_evidence(tmp_path: Path):
+    feed = tmp_path / "feed.json"
+    items = [
+        {
+            "title": f"Claude token cost signal {index}",
+            "source_url": f"https://example.com/{index}",
+        }
+        for index in range(8)
+    ]
+    items.append(
+        {
+            "title": "Duplicate title for the same article",
+            "source_url": "https://example.com/0",
+        }
+    )
+    feed.write_text(json.dumps({"items": items}), encoding="utf-8")
+
+    plan = promotion.build_plan(feed)
+    route = next(route for route in plan["routes"] if route["product"] == "modelbroker")
+
+    assert plan["items"] == 9
+    assert plan["unique_items"] == 8
+    assert plan["duplicates_removed"] == 1
+    assert route["count"] == 8
+    assert len(route["evidence"]) == 8
+    markdown = promotion.render_markdown(plan)
+    assert "... 2 more in JSON output" in markdown
 
 
 def test_design_handoff_builds_component_tasks():
