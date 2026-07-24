@@ -8,7 +8,7 @@ from typing import Any
 
 TITLE_FIELDS = ("title", "title_ocr", "headline", "name")
 URL_FIELDS = ("source_url", "url", "article_url", "link")
-TEXT_FIELDS = ("title", "title_ocr", "headline", "name", "summary", "notes", "theme", "lane")
+TEXT_FIELDS = ("title", "title_ocr", "headline", "name", "summary", "theme", "lane")
 
 
 @dataclass(frozen=True)
@@ -43,22 +43,10 @@ RULES: tuple[PromotionRule, ...] = (
             "model",
             "模型",
             "大模型",
-            "ai",
-            "al",
-            "算法",
-            "理论",
             "推理",
-            "数据",
-            "查数据",
             "tokens",
             "provider",
             "供应商",
-            "strategy",
-            "策略",
-            "路线",
-            "野心",
-            "berkeley",
-            "伯克利",
             "token",
             "quota",
             "cost",
@@ -251,6 +239,7 @@ def _deduplicate_items(items: list[Any]) -> list[Any]:
 
 def _match_rule(item: dict[str, Any]) -> PromotionRule | None:
     text = " ".join(str(item.get(field) or "") for field in TEXT_FIELDS).lower()
+    text = re.sub(r"\b(?:theme|lane|query)=[^.;]+[.;]?", " ", text)
     theme = str(item.get("theme") or "").lower()
     lane = str(item.get("lane") or "").lower()
     if any(word in text for word in ("physical_ai", "物理ai", "机器人", "自动驾驶")):
@@ -258,6 +247,14 @@ def _match_rule(item: dict[str, Any]) -> PromotionRule | None:
     if "claim" in theme or "claim" in lane:
         claim_rule = next(rule for rule in RULES if rule.product == "claim-gate")
         if any(word in text for word in ("cost", "成本", "token", "quota", "计费")):
+            return next(rule for rule in RULES if rule.product == "modelbroker")
+        if (
+            any(word in text for word in ("benchmark", "eval", "评测", "评估", "作弊"))
+            and any(
+                word in text
+                for word in ("anthropic", "claude", "openai", "gpt", "模型", "大模型")
+            )
+        ):
             return next(rule for rule in RULES if rule.product == "modelbroker")
         if any(word in text for word in ("安全", "漏洞", "mythos", "security")):
             return next(rule for rule in RULES if rule.product == "agentguard")

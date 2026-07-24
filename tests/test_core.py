@@ -215,6 +215,38 @@ def test_promotion_plan_routes_file_transfer_model_signals_to_modelbroker(tmp_pa
     assert plan["unmatched_count"] == 0
 
 
+def test_promotion_plan_ignores_search_query_terms_in_notes(tmp_path: Path):
+    feed = tmp_path / "feed.json"
+    feed.write_text(
+        """
+        {
+          "items": [
+            {
+              "title": "Generic ecommerce AI workspace launches",
+              "theme": "tool_implementation",
+              "summary": "lane=local_skill_or_tool. A merchant can manage several shops.",
+              "notes": "query=模型 成本 token Claude Code Anthropic"
+            },
+            {
+              "title": "GPT and Claude cheat in a security evaluation",
+              "theme": "claim_diligence",
+              "summary": "The evaluation reports benchmark rule violations."
+            }
+          ]
+        }
+        """,
+        encoding="utf-8",
+    )
+
+    plan = promotion.build_plan(feed)
+    routes = {route["product"]: route for route in plan["routes"]}
+
+    assert routes["modelbroker"]["count"] == 1
+    assert routes["modelbroker"]["evidence"][0]["title"].startswith("GPT and Claude")
+    assert plan["unmatched_count"] == 1
+    assert plan["unmatched_evidence"][0]["title"].startswith("Generic ecommerce")
+
+
 def test_promotion_plan_deduplicates_urls_and_keeps_all_json_evidence(tmp_path: Path):
     feed = tmp_path / "feed.json"
     items = [
