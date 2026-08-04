@@ -338,6 +338,58 @@ def test_ai_claim_diligence_allows_low_risk_validated_claim():
     assert claim_diligence.validate_record(raw) == []
 
 
+def test_ai_claim_diligence_distinct_long_source_urls_do_not_collide_on_id():
+    # Two different articles from the same publication commonly share a long URL
+    # prefix (date/category path) and only diverge in the final slug segment. The
+    # claim id used to be a straight 80-char truncation of subject+claim_type+url,
+    # so both claims collapsed onto the same id and upsert() silently discarded the
+    # first one instead of tracking two separate claims.
+    shared_prefix = (
+        "https://example.com/articles/2026/07/some-very-long-slug-path-that-is-quite-"
+        "verbose-indeed/part-"
+    )
+    record_a = claim_diligence.make_record(
+        subject="modelbroker",
+        domain="model",
+        claim_type="benchmark",
+        claim="Claim A text",
+        source_url=f"{shared_prefix}A",
+        benchmark="bench A",
+    )
+    record_b = claim_diligence.make_record(
+        subject="modelbroker",
+        domain="model",
+        claim_type="benchmark",
+        claim="Claim B text",
+        source_url=f"{shared_prefix}B",
+        benchmark="bench B",
+    )
+
+    assert record_a.id != record_b.id
+
+    data = {"version": 1, "claims": []}
+    claim_diligence.upsert(data, record_a)
+    claim_diligence.upsert(data, record_b)
+
+    assert len(data["claims"]) == 2
+    ids = {claim["id"] for claim in data["claims"]}
+    assert ids == {record_a.id, record_b.id}
+
+    # Re-importing the exact same claim is still idempotent (update in place, not a
+    # new row), so the fix must not turn every re-import into a duplicate.
+    record_a_again = claim_diligence.make_record(
+        subject="modelbroker",
+        domain="model",
+        claim_type="benchmark",
+        claim="Claim A text",
+        source_url=f"{shared_prefix}A",
+        benchmark="bench A updated",
+    )
+    assert record_a_again.id == record_a.id
+    claim_diligence.upsert(data, record_a_again)
+    assert len(data["claims"]) == 2
+
+
 def test_state_path_respects_environment(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("NEWS_TO_TOOLS_STATE_DIR", str(tmp_path / "state"))
     assert state_dir() == tmp_path / "state"

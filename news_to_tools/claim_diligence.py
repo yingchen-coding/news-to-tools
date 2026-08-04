@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -190,7 +191,7 @@ def make_record(
     }
     missing = required_evidence(raw)
     return ClaimRecord(
-        id=slug(f"{subject}-{claim_type}-{source_url or claim}")[:80],
+        id=_claim_id(subject, claim_type, source_url or claim),
         subject=subject.strip(),
         domain=domain,
         claim_type=claim_type,
@@ -350,3 +351,15 @@ def render_markdown(data: dict[str, Any]) -> str:
 
 def _present(raw: dict[str, Any], *keys: str) -> bool:
     return any(str(raw.get(key, "")).strip() for key in keys)
+
+
+def _claim_id(subject: str, claim_type: str, identity: str) -> str:
+    # slug() truncates to 80 chars, so two distinct claims that only differ after
+    # that point (e.g. long shared URL prefixes) would otherwise collide on id and
+    # silently overwrite each other in upsert(). A hash of the untruncated identity
+    # keeps the id human-readable while guaranteeing distinct claims stay distinct;
+    # re-importing the exact same claim still yields the same id, so update-in-place
+    # for genuine duplicates is unaffected.
+    full = f"{subject}-{claim_type}-{identity}"
+    digest = hashlib.sha256(full.encode("utf-8")).hexdigest()[:10]
+    return f"{slug(full, limit=68)}-{digest}"
