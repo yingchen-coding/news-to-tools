@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Turn AI/news articles into implementation backlogs, guarded model candidates, and evidence-gated workflows."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 authors = [{ name = "Ying Chen" }]
 keywords = ["ai", "agents", "news", "workflow", "model-evaluation"]
 classifiers = [
